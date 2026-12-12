@@ -34,6 +34,28 @@ body{background:radial-gradient(ellipse at 50% 0,#2b1519,#100b0e 70%);min-height
 @media(max-width:560px){.preview{padding:0}.phone{border:0;border-radius:0;min-height:100dvh;max-width:none}.phone:before{display:none}.appbar{margin:0 20px;padding-top:max(12px,env(safe-area-inset-top))}.screen{padding:0 20px max(22px,env(safe-area-inset-bottom));min-height:calc(100dvh - 70px)}#spin{min-height:0}.wheel-stage{max-width:min(350px,calc(100vw - 40px))}}
 @media(max-width:360px){.appbar{margin:0 15px}.screen{padding-left:15px;padding-right:15px}.hero h2{font-size:26px}.draw-panel{padding:10px}.field-row{grid-template-columns:minmax(0,1fr) 95px}}
 .cloud-bar{padding:8px 24px;font-size:11px;color:#ddbb83;overflow-wrap:anywhere}.cloud-bar p{margin:4px 0}.cloud-bar button{font-size:11px;margin-right:12px}#login form{margin:16px 0}#login label{margin:10px 0}#login .section-caption,#migration .section-caption{line-height:1.8;margin-top:20px}
+/* Keep first-time setup actions separate from the optional backup import. */
+.cloud-bar{padding:12px 24px 8px}.cloud-bar p{line-height:1.6;margin:0 0 10px}
+#account-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#account-tools button{min-width:0;min-height:38px;margin:0;padding:7px 4px;border:1px solid #b88d4b55;border-radius:6px;background:#210c1355;text-decoration:none;line-height:1.4}
+#account-tools button:disabled{cursor:default;opacity:.4}
+#migration{min-height:0;gap:22px;padding-top:22px;padding-bottom:32px}
+.onboarding-heading .overline{margin:0 0 8px;font-size:10px;letter-spacing:.2em}
+#migration .title{margin:0;font-size:clamp(24px,5.5vw,28px);line-height:1.5}
+.onboarding-primary{padding:20px 18px 23px;border:1px solid #d3ad6a66;border-radius:12px;background:#200c1355}
+#migration .section-caption{margin:0;font-size:13px;line-height:1.9;overflow-wrap:anywhere}
+#initialize-cloud{margin-top:18px}
+.backup-import{border:1px solid #b88d4b55;border-radius:10px;background:#200c1333;min-width:0}
+.backup-import summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 16px;font-size:13px;color:#edce96;cursor:pointer;list-style:none}
+.backup-import summary::-webkit-details-marker{display:none}.backup-import summary::after{content:'＋';font-size:19px;line-height:1;flex:none}.backup-import[open] summary::after{content:'−'}
+.backup-import summary:focus-visible{outline:2px solid #f4d28a;outline-offset:3px;border-radius:8px}
+.backup-content{display:grid;gap:14px;padding:0 16px 18px;min-width:0}
+.backup-content label{font-size:12px;line-height:1.5}
+#import-file{display:block;min-width:0;max-width:100%;font-size:12px;padding:8px;margin:7px 0 0;line-height:1.5;border-style:dashed}
+#import-file::file-selector-button{font:inherit;padding:9px 10px;margin:0 10px 0 0;color:#f7dfaa;background:#4b2526;border:1px solid #b88d4b88;border-radius:5px;cursor:pointer}
+#migration .onboarding-note{margin:0;color:#c6a38b;font-size:11px;line-height:1.8}
+@media(max-width:560px){.cloud-bar{padding:12px 20px 6px}#account-tools{grid-template-columns:repeat(2,minmax(0,1fr))}#migration{padding-top:22px;padding-bottom:max(28px,env(safe-area-inset-bottom))}.onboarding-primary{padding:18px 16px 22px}}
+@media(max-width:360px){.cloud-bar{padding-left:15px;padding-right:15px}.onboarding-primary{padding-left:14px;padding-right:14px}}
 </style>
 
 </head>
@@ -44,7 +66,12 @@ body{background:radial-gradient(ellipse at 50% 0,#2b1519,#100b0e 70%);min-height
 <header class="appbar"><span class="brand">新春 お年玉くじ <small>2027</small></span><button class="small-btn" id="admin-button" hidden>管理</button></header>
 <div class="cloud-bar"><p id="sync-status" role="status" aria-live="polite">接続を準備しています…</p><div id="account-tools" hidden><button class="text-button" id="reload-cloud">最新を読み直す</button><button class="text-button" id="export-cloud">バックアップ</button><button class="text-button" id="export-local">旧データを保存</button><button class="text-button" id="sign-out">ログアウト</button></div></div>
 <section class="screen" id="login"><h2 class="title">抽選会にログイン</h2><p class="section-caption">指定されたアカウントでログインしてください。複数の端末で同じ抽選会を開けます。</p><form id="login-form"><label>ID<input id="login-id" type="text" maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>パスワード<input id="login-password" type="password" autocomplete="current-password" required></label><p id="login-error" class="error" role="alert"></p><button class="gold-button" id="login-submit" type="submit">ログイン</button></form><p class="section-caption">新規アカウントの作成はできません。認証はFirebase Authenticationで行います。ID・パスワードの正解値はこの画面のプログラムに保存していません。管理画面のPIN「2027」は端末を渡す際の簡易ロックです。</p></section>
-<section class="screen" id="migration" hidden><h2 class="title">抽選会の引き継ぎ</h2><p class="section-caption" id="migration-copy">クラウドを確認しています…</p><button class="gold-button" id="initialize-cloud" disabled>確認中</button><label>別のブラウザーから保存したJSONを移行<input type="file" id="import-file" accept="application/json,.json"></label><p class="section-caption">旧データは同じブラウザー・同じURLで開いた場合に検出します。別の公開URLのデータは、元の画面からJSONを保存して読み込んでください。既存のクラウドデータは上書きしません。</p></section>
+<section class="screen" id="migration" hidden>
+  <div class="onboarding-heading"><p class="overline">新しい一年に、福を。</p><h2 class="title" id="migration-title">抽選会を確認中</h2></div>
+  <div class="onboarding-primary"><p class="section-caption" id="migration-copy">クラウドを確認しています…</p><button class="gold-button" id="initialize-cloud" disabled>確認中</button></div>
+  <details class="backup-import"><summary>バックアップから引き継ぐ</summary><div class="backup-content"><p class="section-caption">以前保存したバックアップファイルがある場合は、こちらから読み込めます。</p><label>バックアップファイル<input type="file" id="import-file" accept="application/json,.json"></label><p class="section-caption">この端末の旧データは自動で確認します。元のデータは端末に残り、クラウドにある抽選会は上書きしません。</p></div></details>
+  <p class="onboarding-note">準備ができたら、同じIDで他の端末からも抽選会を開けます。</p>
+</section>
 <section class="screen" id="spin" hidden><div class="hero"><div class="overline">謹 賀 新 年</div><h2>お年玉 大抽選会</h2></div><div class="draw-panel"><div class="player"><strong id="player-name">参加者の番</strong><span id="player-index">01 / 06</span></div><label class="player-picker">抽選する参加者<select id="player-select"></select></label></div><div class="wheel-stage" id="wheel"><div class="fallback-wheel" id="fallback"><span>福</span></div></div><div class="legend"><span><i></i>小吉</span><span><i></i>中吉</span><span><i></i>大吉</span></div><div class="foot"><button class="gold-button" id="spin-button" disabled>演出を読み込み中</button><p id="spin-status" aria-live="polite">あなたに、福が訪れますように。</p><div class="history-actions"><button class="text-button" id="open-history">抽選履歴を見る</button><span id="draw-count"></span></div></div></section>
 <section class="screen" id="result" hidden><p class="result-head" id="winner-name">はるとさんの抽選結果</p><div class="seal">祝</div><div class="result-center"><span class="result-tag">新 春 開 運</span><h2 class="result-title" id="result-label">大吉</h2><p class="result-copy" id="result-copy">大きな福を、おめでとう。</p></div><div class="foot"><p class="ticket-edge" id="next-label">次は あおいさん</p><button class="gold-button" id="next-button">次の人へ</button><p>すてきな一年になりますように。</p></div></section>
 <section class="screen" id="finish" hidden><div class="end"><div class="seal">福</div><h2>福を届ける<br>準備ができました。</h2><p id="finish-copy">みんなの抽選が終わりました</p></div><div class="foot"><button class="text-button wide" id="finish-history">抽選履歴を見る</button><button class="gold-button" id="open-payout">配布一覧を開く</button><p>今年も、よい一年を。</p></div></section>

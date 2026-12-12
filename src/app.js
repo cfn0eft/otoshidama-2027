@@ -17,6 +17,7 @@ function applyCloud(s){
   if(!s)return;
   if(operationBusy||spinning){deferredState=s;return;}
   if(s.phase!=='ready'){
+    $('migration-title').textContent='引き継ぎを再開';
     show('migration');$('initialize-cloud').disabled=false;$('initialize-cloud').textContent='同じデータから移行を再開';
     $('migration-copy').textContent=`移行が未完了です（${Object.keys(s.results).length} / ${s.importCount}件）。移行を始めた端末または同じJSONから再開してください。`;
     return;
@@ -36,6 +37,8 @@ function refreshConnection(){
   storageBlocked=!cloudState||cloudState.phase!=='ready'||!serverReady||!navigator.onLine;
   if(view==='spin')$('spin-button').disabled=storageBlocked||operationBusy||spinning||!remaining().length||typeof p5==='undefined';
   $('admin-button').disabled=operationBusy||spinning||!cloudState;
+  $('admin-button').hidden=!cloudState||cloudState.phase!=='ready';
+  $('export-cloud').disabled=!cloudState||cloudState.phase!=='ready';
   $('sign-out').disabled=operationBusy||spinning;
   $('reload-cloud').disabled=operationBusy||spinning;
   if(!navigator.onLine)connectionStatus('オフライン · 抽選・設定・配布の更新は接続後に再試行してください。');
@@ -184,7 +187,7 @@ cloud.observeAccount(user=>{
   $('account-tools').hidden=!user;$('admin-button').hidden=!user;
   $('pin-input').value='';$('login-password').value='';
   if(!user){people=[];prizes=[];results=[];paid=new Set();$('tickets').replaceChildren();$('history-list').replaceChildren();$('people-fields').replaceChildren();show('login');connectionStatus('同じアカウントでログインすると端末間で同期します。');refreshConnection();return;}
-  connectionStatus('クラウドのデータを確認しています…');show('migration');$('initialize-cloud').disabled=true;
+  connectionStatus('クラウドのデータを確認しています…');$('migration-title').textContent='抽選会を確認中';show('migration');$('initialize-cloud').disabled=true;
   cloud.observeState((s,confirmed)=>{
     if(epoch!==accountEpoch)return;
     serverReady=confirmed;
@@ -192,7 +195,8 @@ cloud.observeAccount(user=>{
     if(!s){
       show('migration');$('initialize-cloud').disabled=false;
       let raw=null;try{raw=localStorage.getItem(STORAGE_KEY);}catch{}
-      $('migration-copy').textContent=raw?'このブラウザーの保存データをクラウドへ移行します。元データは端末に残ります。':'まだ抽選会がありません。初期設定で作成してから参加者を編集できます。';
+      $('migration-title').textContent=raw?'保存データを引き継ぐ':'抽選会をはじめる';
+      $('migration-copy').textContent=raw?'このブラウザーの保存データをクラウドへ移行します。元データは端末に残ります。':'作成後、管理メニューから参加者や金額を設定できます。';
       $('initialize-cloud').textContent=raw?'この端末のデータを移行する':'抽選会を作成する';
       connectionStatus('初回設定が必要です。');
     }else {applyCloud(s);connectionStatus('同期済み · 抽選と配布状況を端末間で共有します。');}

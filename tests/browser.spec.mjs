@@ -83,6 +83,24 @@ test('mobile UI has no horizontal overflow and retains roulette rendering',async
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/mobile-roulette.png',fullPage:true});
 });
+test('first-time setup keeps creation and backup import separate across screen widths',async({page})=>{
+  const c=await fixtureAccount();await open(page);await auth(page,c);
+  await expect(page.locator('#initialize-cloud')).toBeEnabled();
+  await expect(page.locator('#migration-title')).toHaveText('抽選会をはじめる');
+  await expect(page.locator('#admin-button')).toBeHidden();await expect(page.locator('#export-cloud')).toBeDisabled();
+  for(const width of [320,390,560,1024]){
+    await page.setViewportSize({width,height:844});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const action=await page.locator('#initialize-cloud').boundingBox(),backup=await page.locator('.backup-import summary').boundingBox();
+    expect(backup.y).toBeGreaterThan(action.y+action.height);
+  }
+  await page.setViewportSize({width:1024,height:844});await page.screenshot({path:'test-results/setup-desktop.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-results/setup-mobile.png',fullPage:true});
+  await page.locator('.backup-import summary').click();await expect(page.locator('#import-file')).toBeVisible();
+  const box=await page.locator('#import-file').boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(390);
+  await page.screenshot({path:'test-results/setup-mobile-import.png',fullPage:true});
+  await page.locator('#initialize-cloud').click();await ready(page);
+});
 test('interrupted migration resumes exact records and payments from original data',async({page})=>{
   const v=legacy();v.results=[{person:0,prize:0,bonus:0,time:Date.now()-90000},{person:1,prize:1,bonus:1000,time:Date.now()-60000}];v.paid=[0];
   const c=await fixtureAccount();await open(page,v);await auth(page,c);await expect(page.locator('#initialize-cloud')).toBeEnabled();
