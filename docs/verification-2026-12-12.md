@@ -21,6 +21,8 @@ Windows / Node.js 24.22.3 / Firebase CLI 15.39.0 / Java 21 / 実Chrome。
 - `npm audit --audit-level=low`: 0 vulnerabilities。
 - `git diff --check`: 成功。
 
+GitHub Actions（Ubuntu / Java 25 / Chromium）でも同じ21テストが成功した。SDKのライセンスコメントの配置がOS間で異なったため、コメントを別のライセンスファイルに保存し、配信バンドルの再生成を安定させた。
+
 ブラウザー試験は隔離された複数のブラウザーコンテキストを別端末として使用した。物理スマートフォン同士での試験は行っていない。
 
 | 検証 | 結果 |
