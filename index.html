@@ -36,9 +36,13 @@ body{background:radial-gradient(ellipse at 50% 0,#2b1519,#100b0e 70%);min-height
 .cloud-bar{padding:8px 24px;font-size:11px;color:#ddbb83;overflow-wrap:anywhere}.cloud-bar p{margin:4px 0}.cloud-bar button{font-size:11px;margin-right:12px}#login form{margin:16px 0}#login label{margin:10px 0}#login .section-caption,#migration .section-caption{line-height:1.8;margin-top:20px}
 /* Keep first-time setup actions separate from the optional backup import. */
 .cloud-bar{padding:12px 24px 8px}.cloud-bar p{line-height:1.6;margin:0 0 10px}
-#account-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#account-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #account-tools button{min-width:0;min-height:38px;margin:0;padding:7px 4px;border:1px solid #b88d4b55;border-radius:6px;background:#210c1355;text-decoration:none;line-height:1.4}
 #account-tools button:disabled{cursor:default;opacity:.4}
+#pin .cloud-bar{padding:18px 0 0}#pin #account-tools button{min-height:44px;font-size:12px}
+#pin .pin-panel{margin-top:26px}#pin .management-heading{font-size:13px;font-weight:normal;margin:0 0 16px;color:#edce96}
+#pin #back{margin-top:22px}#management-help{margin:24px 0 0;line-height:1.8}
+.app-notice{margin:12px 24px 0;padding:12px 14px;border:1px solid #ba8665;border-radius:8px;background:#210c13;color:#ffd0ad;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
 #migration{min-height:0;gap:22px;padding-top:22px;padding-bottom:32px}
 .onboarding-heading .overline{margin:0 0 8px;font-size:10px;letter-spacing:.2em}
 #migration .title{margin:0;font-size:clamp(24px,5.5vw,28px);line-height:1.5}
@@ -64,7 +68,7 @@ body{background:radial-gradient(ellipse at 50% 0,#2b1519,#100b0e 70%);min-height
 
 <div class="phone" id="phone">
 <header class="appbar"><span class="brand">新春 お年玉くじ <small>2027</small></span><button class="small-btn" id="admin-button" hidden>管理</button></header>
-<div class="cloud-bar"><p id="sync-status" role="status" aria-live="polite">接続を準備しています…</p><div id="account-tools" hidden><button class="text-button" id="reload-cloud">最新を読み直す</button><button class="text-button" id="export-cloud">バックアップ</button><button class="text-button" id="export-local">旧データを保存</button><button class="text-button" id="sign-out">ログアウト</button></div></div>
+<p id="app-notice" class="app-notice" role="status" aria-live="polite" hidden></p>
 <section class="screen" id="login"><h2 class="title">抽選会にログイン</h2><p class="section-caption">指定されたアカウントでログインしてください。複数の端末で同じ抽選会を開けます。</p><form id="login-form"><label>ID<input id="login-id" type="text" maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false" required></label><label>パスワード<input id="login-password" type="password" autocomplete="current-password" required></label><p id="login-error" class="error" role="alert"></p><button class="gold-button" id="login-submit" type="submit">ログイン</button></form><p class="section-caption">新規アカウントの作成はできません。認証はFirebase Authenticationで行います。ID・パスワードの正解値はこの画面のプログラムに保存していません。管理画面のPIN「2027」は端末を渡す際の簡易ロックです。</p></section>
 <section class="screen" id="migration" hidden>
   <div class="onboarding-heading"><p class="overline">新しい一年に、福を。</p><h2 class="title" id="migration-title">抽選会を確認中</h2></div>
@@ -77,10 +81,17 @@ body{background:radial-gradient(ellipse at 50% 0,#2b1519,#100b0e 70%);min-height
 <section class="screen" id="finish" hidden><div class="end"><div class="seal">福</div><h2>福を届ける<br>準備ができました。</h2><p id="finish-copy">みんなの抽選が終わりました</p></div><div class="foot"><button class="text-button wide" id="finish-history">抽選履歴を見る</button><button class="gold-button" id="open-payout">配布一覧を開く</button><p>今年も、よい一年を。</p></div></section>
 <section class="screen" id="setup" hidden><h2 class="title">抽選会の準備</h2><p class="section-caption">贈る人を思い浮かべながら。</p><div class="tabs"><button data-tab="people" aria-pressed="true">参加者</button><button data-tab="prizes" aria-pressed="false">ルーレット</button><button data-tab="review" aria-pressed="false">準備確認</button></div><div class="panel" id="people-panel"><div id="people-fields"></div><button class="outline" id="add-person">＋ 参加者を追加</button></div><div class="panel" id="prizes-panel" hidden><label>当選したマス<select id="mode"><option value="remove">消す · 同じマスは１回だけ</option><option value="keep">残す · 毎回同じ割合</option></select></label><div id="prize-fields"></div></div><div class="panel" id="review-panel" hidden><div class="money-row"><span>参加者</span><strong id="review-count"></strong></div><div class="money-row"><span>基本額の合計</span><strong id="base-total"></strong></div><div class="money-row"><span>追加額の上限</span><strong id="bonus-total"></strong></div><div class="money-total"><small>用意する合計額</small><strong id="grand-total"></strong><p id="cash-note"></p></div></div><p class="error" id="setup-error" role="alert"></p><div class="foot"><button class="gold-button" id="setup-next">ルーレットを設定する</button></div></section>
 <section class="screen" id="payout" hidden><h2 class="title">お年玉を届ける</h2><div class="status-row"><span id="unpaid"></span><button class="text-button" id="reset-demo">抽選をリセット</button></div><button class="text-button" id="payout-history">抽選履歴を見る</button><div id="tickets"></div><div class="money-row"><span>支払総額</span><strong id="payout-total"></strong></div><button class="outline return-button" id="payout-back">抽選画面へ戻る</button></section>
-<section class="screen" id="history" hidden><h2 class="title">抽選履歴</h2><p class="section-caption" id="history-summary"></p><div id="history-list"></div><div class="foot"><button class="gold-button" id="history-back">戻る</button></div></section><section class="screen" id="pin" hidden><h2 class="title">主催者メニュー</h2><div class="pin-panel"><label>管理画面のPIN<input id="pin-input" type="password" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="••••"></label><p class="error" id="pin-error" role="alert"></p><button class="gold-button" id="unlock">開く</button><button class="text-button wide" id="back" style="width:100%;margin-top:20px">抽選画面へ戻る</button></div></section>
+<section class="screen" id="history" hidden><h2 class="title">抽選履歴</h2><p class="section-caption" id="history-summary"></p><div id="history-list"></div><div class="foot"><button class="gold-button" id="history-back">戻る</button></div></section>
+<section class="screen" id="pin" hidden>
+  <h2 class="title">管理</h2>
+  <div class="cloud-bar"><p id="sync-status" role="status" aria-live="polite">接続を準備しています…</p><div id="account-tools" hidden><button class="text-button" id="reload-cloud">最新を読み直す</button><button class="text-button" id="export-cloud">バックアップ</button><button class="text-button" id="export-local">旧データを保存</button><button class="text-button" id="sign-out">ログアウト</button></div></div>
+  <div class="pin-panel" id="pin-controls"><h3 class="management-heading">参加者・配布の管理</h3><label>管理画面のPIN<input id="pin-input" type="password" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="••••"></label><p class="error" id="pin-error" role="alert"></p><button class="gold-button" id="unlock">開く</button></div>
+  <p class="section-caption" id="management-help" hidden>抽選会を作成すると、参加者や金額の設定・配布一覧を開けます。</p>
+  <button class="outline" id="back">戻る</button>
+</section>
 <div class="fx" id="fx" aria-hidden="true"></div>
 </div></div>
 <script src="./p5.min.js"></script>
-<script type="module" src="./app.js?v=a651beca4191"></script>
+<script type="module" src="./app.js?v=5acb9ff766fa"></script>
 </body>
 </html>

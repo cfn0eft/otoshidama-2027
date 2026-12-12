@@ -27,6 +27,7 @@ test('localStorage migration preserves exact history/payment and original data; 
   await page.locator('#open-history').click();await expect(page.locator('#history-list')).toContainText('テスト花子');await expect(page.locator('#history-list')).toContainText('大吉');
   await page.locator('#history-back').click();await payout(page);
   await expect(page.locator('.ticket.paid')).toHaveCount(1);await expect(page.locator('#payout-total')).toHaveText('4,000円');
+  await page.locator('#admin-button').click();await expect(page.locator('#account-tools')).toBeVisible();
   const download=page.waitForEvent('download');await page.locator('#export-cloud').click();expect((await download).suggestedFilename()).toBe('otoshidama-cloud-backup.json');
   await page.locator('#sign-out').click();await expect(page.locator('#login')).toBeVisible();await expect(page.locator('#tickets')).toBeEmpty();
   await auth(page,c);await ready(page);await expect(page.locator('#draw-count')).toContainText('1 / 3');
@@ -43,6 +44,7 @@ test('two separate devices racing for same person have one result; payment sync,
   await payout(other);await expect(other.locator('.ticket.paid')).toHaveCount(1);
   await other.locator('#payout-back').click();await context.setOffline(true);
   await expect(other.locator('#spin-button')).toBeDisabled();await expect(other.locator('#sync-status')).toContainText('オフライン');
+  await expect(other.locator('#app-notice')).toBeVisible();
   await context.setOffline(false);await ready(other);await expect(other.locator('#draw-count')).toHaveText('1 / 3人 抽選済み');
   page.once('dialog',d=>d.accept());await page.locator('#reset-demo').click();await ready(page);
   await expect(other.locator('#draw-count')).toHaveText('0 / 3人 抽選済み');
@@ -74,7 +76,7 @@ test('corrupt local data stops migration; existing cloud wins over old local dat
   const c=await first(page);const context=await browser.newContext({reducedMotion:'reduce'}),other=await context.newPage();
   const invalid=legacy();invalid.results=[{person:0,prize:0,bonus:999,time:0}];
   await open(other,invalid);await auth(other,c);await ready(other);await expect(other.locator('#draw-count')).toHaveText('0 / 3人 抽選済み');
-  await other.locator('#sign-out').click();await auth(other,await fixtureAccount());await expect(other.locator('#initialize-cloud')).toBeEnabled();await other.locator('#initialize-cloud').click();
+  await other.locator('#admin-button').click();await other.locator('#sign-out').click();await auth(other,await fixtureAccount());await expect(other.locator('#initialize-cloud')).toBeEnabled();await other.locator('#initialize-cloud').click();
   await expect(other.locator('#sync-status')).toContainText('抽選履歴が不正');await expect(other.locator('#migration')).toBeVisible();
   await context.close();
 });
@@ -87,7 +89,10 @@ test('first-time setup keeps creation and backup import separate across screen w
   const c=await fixtureAccount();await open(page);await auth(page,c);
   await expect(page.locator('#initialize-cloud')).toBeEnabled();
   await expect(page.locator('#migration-title')).toHaveText('抽選会をはじめる');
-  await expect(page.locator('#admin-button')).toBeHidden();await expect(page.locator('#export-cloud')).toBeDisabled();
+  await expect(page.locator('#admin-button')).toBeVisible();await expect(page.locator('#account-tools')).toBeHidden();
+  await page.locator('#admin-button').click();await expect(page.locator('#account-tools')).toBeVisible();
+  await expect(page.locator('#export-cloud')).toBeDisabled();await expect(page.locator('#pin-controls')).toBeHidden();
+  await page.locator('#back').click();await expect(page.locator('#migration')).toBeVisible();
   for(const width of [320,390,560,1024]){
     await page.setViewportSize({width,height:844});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -137,4 +142,20 @@ test('an authenticated account without a server-granted operator claim cannot en
   const c=await fixtureAccount(false);await open(page);await auth(page,c);
   await expect(page.locator('#login-error')).toContainText('IDとパスワード');await expect(page.locator('#login')).toBeVisible();
   await expect(page.locator('#account-tools')).toBeHidden();
+});
+test('sync and account actions are available only inside management',async({page})=>{
+  await first(page);
+  await expect(page.locator('#account-tools')).toBeHidden();await expect(page.locator('#sync-status')).toBeHidden();
+  await expect(page.locator('#app-notice')).toBeHidden();
+  await page.screenshot({path:'test-results/roulette-clean-header.png',fullPage:true});
+  await page.locator('#admin-button').click();
+  await expect(page.locator('#pin #account-tools')).toBeVisible();await expect(page.locator('#pin #sync-status')).toBeVisible();
+  const download=page.waitForEvent('download');await page.locator('#export-local').click();expect((await download).suggestedFilename()).toBe('otoshidama-local-backup.json');
+  for(const width of [320,390,1024]){
+    await page.setViewportSize({width,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-results/management-actions.png',fullPage:true});
+  await Promise.all([page.waitForEvent('load'),page.locator('#reload-cloud').click()]);
+  await ready(page);await expect(page.locator('#account-tools')).toBeHidden();
+  await page.locator('#admin-button').click();await page.locator('#back').click();await ready(page);
 });

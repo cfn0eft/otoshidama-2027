@@ -26,7 +26,9 @@ try{
     await page.locator('#login-id').fill(process.env.LOTTERY_LOGIN_ID);
     await page.locator('#login-password').fill(process.env.LOTTERY_LOGIN_PASSWORD);
     await page.locator('#login-submit').click();
-    await page.locator('#account-tools:not([hidden])').waitFor();
+    await page.locator('#admin-button:not([hidden])').waitFor();
+    await page.locator('#admin-button').click();
+    await page.locator('#pin #account-tools:not([hidden])').waitFor();
     console.log('Configured account: authenticated successfully; no credentials logged');
     await page.locator('#sign-out').click();await page.locator('#login').waitFor();
   }
