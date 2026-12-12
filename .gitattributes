@@ -1,0 +1,4 @@
+* text=auto eol=lf
+app.js linguist-generated=true
+app.js -whitespace
+p5.min.js linguist-vendored=true

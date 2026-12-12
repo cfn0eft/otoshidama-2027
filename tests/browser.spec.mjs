@@ -1,0 +1,108 @@
+import { test, expect } from '@playwright/test';
+import { initializeApp,deleteApp } from 'firebase/app';
+import { getAuth,connectAuthEmulator,signInWithEmailAndPassword } from 'firebase/auth';
+import { getFirestore,connectFirestoreEmulator,doc,writeBatch,updateDoc,serverTimestamp,Timestamp } from 'firebase/firestore';
+import { createHash } from 'node:crypto';
+const legacy=()=>({version:1,people:[{name:'テスト太郎',base:3000},{name:'テスト花子',base:2000},{name:'テスト次郎',base:1000}],prizes:[{label:'小吉',slots:1,bonus:0},{label:'中吉',slots:1,bonus:1000},{label:'大吉',slots:1,bonus:2000}],mode:'remove',results:[],paid:[],current:0});
+const credentials=()=>({email:`qa-${crypto.randomUUID()}@example.test`,password:crypto.randomUUID()});
+async function open(page,v){
+  if(v!==undefined)await page.addInitScript(({v})=>localStorage.setItem('otoshidama-2027-state-v3',JSON.stringify(v)),{v});
+  await page.goto('/?emulator=1');await expect(page.locator('#login')).toBeVisible();
+}
+async function auth(page,c,signup=false){
+  await page.locator('#login-email').fill(c.email);await page.locator('#login-password').fill(c.password);
+  await page.locator(signup?'#register-submit':'#login-submit').click();
+}
+async function ready(page){await expect(page.locator('#spin')).toBeVisible();await expect(page.locator('#spin-button')).toBeEnabled();}
+async function first(page,v=legacy()){
+  const c=credentials();await open(page,v);await auth(page,c,true);
+  await expect(page.locator('#initialize-cloud')).toBeEnabled();await page.locator('#initialize-cloud').click();await ready(page);return c;
+}
+async function payout(page){await page.locator('#admin-button').click();await page.locator('#pin-input').fill('2027');await page.locator('#unlock').click();await expect(page.locator('#payout')).toBeVisible();}
+test('localStorage migration preserves exact history/payment and original data; backup and login isolation',async({page})=>{
+  const v=legacy();v.results=[{person:1,prize:2,bonus:2000,time:Date.now()-60000}];v.paid=[1];
+  const c=await first(page,v);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('otoshidama-2027-state-v3')))).toEqual(v);
+  await page.locator('#open-history').click();await expect(page.locator('#history-list')).toContainText('テスト花子');await expect(page.locator('#history-list')).toContainText('大吉');
+  await page.locator('#history-back').click();await payout(page);
+  await expect(page.locator('.ticket.paid')).toHaveCount(1);await expect(page.locator('#payout-total')).toHaveText('4,000円');
+  const download=page.waitForEvent('download');await page.locator('#export-cloud').click();expect((await download).suggestedFilename()).toBe('otoshidama-cloud-backup.json');
+  await page.locator('#sign-out').click();await expect(page.locator('#login')).toBeVisible();await expect(page.locator('#tickets')).toBeEmpty();
+  await auth(page,c);await ready(page);await expect(page.locator('#draw-count')).toContainText('1 / 3');
+});
+test('two separate devices racing for same person have one result; payment sync, reload, offline block',async({page,browser})=>{
+  const c=await first(page);
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),other=await context.newPage();
+  await open(other);await auth(other,c);await ready(other);
+  await Promise.all([page.locator('#spin-button').click(),other.locator('#spin-button').click()]);
+  await expect(page.locator('#result')).toBeVisible();
+  await other.reload();await ready(other);await expect(other.locator('#draw-count')).toHaveText('1 / 3人 抽選済み');
+  await page.locator('#next-button').click();await expect(page.locator('#draw-count')).toHaveText('1 / 3人 抽選済み');
+  await payout(page);await page.locator('.ticket button').click();await expect(page.locator('.ticket.paid')).toHaveCount(1);
+  await payout(other);await expect(other.locator('.ticket.paid')).toHaveCount(1);
+  await other.locator('#payout-back').click();await context.setOffline(true);
+  await expect(other.locator('#spin-button')).toBeDisabled();await expect(other.locator('#sync-status')).toContainText('オフライン');
+  await context.setOffline(false);await ready(other);await expect(other.locator('#draw-count')).toHaveText('1 / 3人 抽選済み');
+  page.once('dialog',d=>d.accept());await page.locator('#reset-demo').click();await ready(page);
+  await expect(other.locator('#draw-count')).toHaveText('0 / 3人 抽選済み');
+  await context.close();
+});
+test('different participants drawn concurrently consume distinct remaining slots',async({page,browser})=>{
+  const c=await first(page),context=await browser.newContext({reducedMotion:'reduce'}),other=await context.newPage();
+  await open(other);await auth(other,c);await ready(other);await other.locator('#player-select').selectOption('1');
+  await Promise.all([page.locator('#spin-button').click(),other.locator('#spin-button').click()]);
+  await expect(page.locator('#result')).toBeVisible();await expect(other.locator('#result')).toBeVisible();
+  expect(await page.locator('#result-label').textContent()).not.toBe(await other.locator('#result-label').textContent());
+  await page.locator('#next-button').click();await expect(page.locator('#draw-count')).toHaveText('2 / 3人 抽選済み');
+  await context.close();
+});
+test('setup, fullwidth input, keep mode and stale settings conflict',async({page,browser})=>{
+  const c=await first(page),context=await browser.newContext({reducedMotion:'reduce'}),other=await context.newPage();
+  await open(other);await auth(other,c);await ready(other);
+  for(const p of [page,other]){await p.locator('#admin-button').click();await p.locator('#pin-input').fill('2027');await p.locator('#unlock').click();await expect(p.locator('#setup')).toBeVisible();}
+  await page.locator('#people-fields input').nth(1).fill('５,０００');
+  await page.locator('#setup-next').click();await page.locator('#mode').selectOption('keep');
+  await page.locator('#setup-next').click();await expect(page.locator('#base-total')).toHaveText('8,000円');
+  await page.locator('#setup-next').click();await ready(page);
+  await other.locator('#setup-next').click();await other.locator('#setup-next').click();await other.locator('#setup-next').click();
+  await expect(other.locator('#setup-error')).toContainText('別の端末で更新');
+  await page.reload();await ready(page);await page.locator('#spin-button').click();await expect(page.locator('#result')).toBeVisible();
+  await context.close();
+});
+test('corrupt local data stops migration; existing cloud wins over old local data',async({page,browser})=>{
+  const c=await first(page);const context=await browser.newContext({reducedMotion:'reduce'}),other=await context.newPage();
+  const invalid=legacy();invalid.results=[{person:0,prize:0,bonus:999,time:0}];
+  await open(other,invalid);await auth(other,c);await ready(other);await expect(other.locator('#draw-count')).toHaveText('0 / 3人 抽選済み');
+  await other.locator('#sign-out').click();await auth(other,credentials(),true);await expect(other.locator('#initialize-cloud')).toBeEnabled();await other.locator('#initialize-cloud').click();
+  await expect(other.locator('#sync-status')).toContainText('抽選履歴が不正');await expect(other.locator('#migration')).toBeVisible();
+  await context.close();
+});
+test('mobile UI has no horizontal overflow and retains roulette rendering',async({page})=>{
+  await first(page);await expect(page.locator('#wheel canvas')).toHaveCount(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:'test-results/mobile-roulette.png',fullPage:true});
+});
+test('interrupted migration resumes exact records and payments from original data',async({page})=>{
+  const v=legacy();v.results=[{person:0,prize:0,bonus:0,time:Date.now()-90000},{person:1,prize:1,bonus:1000,time:Date.now()-60000}];v.paid=[0];
+  const c=credentials();await open(page,v);await auth(page,c,true);await expect(page.locator('#initialize-cloud')).toBeEnabled();
+  const app=initializeApp({projectId:'demo-otoshidama',apiKey:'demo-key',appId:'test'},crypto.randomUUID());
+  try{
+    const authClient=getAuth(app);connectAuthEmulator(authClient,'http://127.0.0.1:9099',{disableWarnings:true});
+    const user=(await signInWithEmailAndPassword(authClient,c.email,c.password)).user;
+    const db=getFirestore(app);connectFirestoreEmulator(db,'127.0.0.1',8080);
+    const canonical={people:v.people,prizes:v.prizes.map(p=>({label:p.label,bonus:p.bonus,slots:p.slots})),mode:v.mode,results:v.results,paid:v.paid};
+    const s={schemaVersion:1,ownerId:user.uid,revision:0,roundId:crypto.randomUUID(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),people:v.people,prizes:canonical.prizes,mode:v.mode,results:{},paid:{},counts:[0,0,0],action:'import',person:-1,phase:'migrating',importId:createHash('sha256').update(JSON.stringify(canonical)).digest('hex'),importCount:2};
+    const ref=doc(db,'users',user.uid,'state','current'),batch=writeBatch(db);batch.set(ref,s);
+    for(let i=0;i<6;i++)batch.set(doc(db,'users',user.uid,'validation',s.roundId,'groups',String(i)),{updatedAt:serverTimestamp()});
+    await batch.commit();await updateDoc(ref,{results:{'0':{...v.results[0],time:Timestamp.fromMillis(v.results[0].time)}},paid:{'0':true},counts:[1,0,0],revision:1,action:'importResult',person:0,updatedAt:serverTimestamp()});
+    await expect(page.locator('#migration-copy')).toContainText('移行が未完了');
+    await page.locator('#initialize-cloud').click();await ready(page);await expect(page.locator('#draw-count')).toHaveText('2 / 3人 抽選済み');
+    await payout(page);await expect(page.locator('.ticket')).toHaveCount(2);await expect(page.locator('.ticket.paid')).toHaveCount(1);
+  }finally{await deleteApp(app);}
+});
+test('reload during animation retains server-committed winner',async({page})=>{
+  await first(page);await page.emulateMedia({reducedMotion:'no-preference'});await page.reload();await ready(page);
+  await page.locator('#spin-button').click();await expect(page.locator('#spin-button')).toHaveText('福を呼び込んでいます…');
+  await page.reload();await ready(page);await expect(page.locator('#draw-count')).toHaveText('1 / 3人 抽選済み');
+  await page.locator('#open-history').click();await expect(page.locator('.history-entry')).toHaveCount(1);await expect(page.locator('#history-list')).toContainText('テスト太郎');
+});
