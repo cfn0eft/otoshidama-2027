@@ -23,5 +23,5 @@ jobs:
       - run: npm test
       - run: npm run test:integration
       - run: npm run build
-      - run: git diff --exit-code -- app.js p5.min.js
+      - run: git diff --exit-code -- app.js p5.min.js index.html
       - run: npm audit --audit-level=low
