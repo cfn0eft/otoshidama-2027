@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, signOut, getIdTokenResult } from 'firebase/auth';
+import { accountAddress,loginSecret } from './login.js';
 import { getFirestore, connectFirestoreEmulator, doc, runTransaction, onSnapshot, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { validateLegacy, prepareDraw } from './model.js';
 
@@ -19,8 +20,18 @@ if (emulator) {
 }
 let ref = null, stop = () => {};
 export function observeAccount(callback) {
-  return onAuthStateChanged(auth, user => {
+  let check=0;
+  return onAuthStateChanged(auth, async user => {
+    const sequence=++check;
     stop(); stop = () => {};
+    ref=null;
+    if(user){
+      try{
+        const token=await getIdTokenResult(user);
+        if(sequence!==check)return;
+        if(token.claims.lotteryOperator!==true){await signOut(auth);return;}
+      }catch{if(sequence===check)callback(null);return;}
+    }
     ref = user ? doc(db, 'users', user.uid, 'state', 'current') : null;
     callback(user);
   });
@@ -31,10 +42,13 @@ export function observeState(callback, failure) {
     callback(snap.exists() ? snap.data() : null, !snap.metadata.fromCache && !snap.metadata.hasPendingWrites);
   }, failure);
 }
-export const login = (email, password) => signInWithEmailAndPassword(auth, email, password);
-export const register = (email, password) => createUserWithEmailAndPassword(auth, email, password);
+export async function login(id,password){
+  const credential=await signInWithEmailAndPassword(auth,accountAddress(id),await loginSecret(password));
+  const token=await getIdTokenResult(credential.user);
+  if(token.claims.lotteryOperator!==true){await signOut(auth);throw Object.assign(Error('IDとパスワードを確認してください。'),{code:'auth/not-authorized'});}
+  return credential;
+}
 export const logout = () => signOut(auth);
-export const resetPassword = email => sendPasswordResetEmail(auth, email);
 export function toLegacy(s, current = 0) {
   return { version: 1, people: s.people, prizes: s.prizes, mode: s.mode,
     results: Object.values(s.results).map(r => ({ ...r, time: r.time.toMillis() })).sort((a,b) => a.time - b.time || a.person - b.person),
@@ -138,10 +152,11 @@ export async function setPaid(person, value, roundId) {
 }
 export function messageFor(error) {
   const messages = {
-    'auth/invalid-credential':'メールアドレスまたはパスワードを確認してください。',
-    'auth/email-already-in-use':'登録済みのメールアドレスです。「ログイン」をお使いください。',
-    'auth/invalid-email':'メールアドレスを確認してください。',
-    'auth/weak-password':'パスワードは6文字以上にしてください。',
+    'auth/invalid-credential':'IDとパスワードを確認してください。',
+    'auth/wrong-password':'IDとパスワードを確認してください。',
+    'auth/user-not-found':'IDとパスワードを確認してください。',
+    'auth/not-authorized':'IDとパスワードを確認してください。',
+    'auth/invalid-email':'IDとパスワードを確認してください。',
     'auth/too-many-requests':'試行回数が多すぎます。少し待って再試行してください。',
     'auth/network-request-failed':'接続できません。ネット接続を確認してください。',
     'permission-denied':'データへのアクセスが拒否されました。再ログインしてお試しください。',

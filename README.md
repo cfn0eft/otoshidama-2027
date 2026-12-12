@@ -6,9 +6,9 @@
 
 ## 利用方法
 
-1. 初回はメールアドレスと6文字以上のパスワードでアカウントを作成します。
+1. 指定されたIDとパスワードでログインします。利用者によるアカウント作成はFirebase側で禁止しています。
 2. 旧版を使った同じブラウザー・同じ公開URLで「この端末のデータを移行する」を押します。旧データがなければ「抽選会を作成する」を押します。
-3. 別の端末では**同じアカウントでログイン**します。参加者、抽選結果、履歴、配布状況が同期されます。別アカウントのデータは共有されません。
+3. 別の端末では**同じIDでログイン**します。参加者、抽選結果、履歴、配布状況が同期されます。利用可能なアカウントは管理側で作成した1件のみです。
 4. 管理画面のPINは既存どおり `2027` です。PINは端末を参加者に渡す際の簡易ロックで、クラウドの認証はFirebase Authenticationが担当します。
 5. 「バックアップ」でJSONを保存できます。「旧データを保存」では変更していない元のlocalStorageを保存できます。
 
@@ -26,7 +26,7 @@ localStorageはブラウザー・オリジンごとに異なります。別ド�
 
 - プロジェクト: `otoshidama-2027-991b2`（既存プロジェクト）
 - Firestore: `(default)` / Standard / `asia-northeast2`（大阪）
-- Authentication: メール／パスワード
+- Authentication: ID入力方式。Firebase内部はパスワード認証と管理側で付与した `lotteryOperator` カスタムクレームを使用。
 - 課金: Spark、請求先連携なし。Cloud Functions、Cloud Run、Storage、App Hostingは使用しません。
 - 配信: GitHub Pagesの既存 `main` ブランチのルート。Firebase Hostingには配信しません。
 
@@ -38,7 +38,11 @@ Firestore Rulesでも所有UID、スキーマ、型、長さ、金額・人数�
 
 移行は `phase:migrating` のロック下で1結果ずつ原子的に保存し、全件数が一致した時だけ `phase:ready` にします。履歴を既存の順序・元時刻で復元するため、移行時の時刻は過去を許容します。通常抽選にはサーバー時刻を要求します。
 
-Firebase Web設定の `apiKey` / `projectId` / `appId` は公開用の識別子です。[Firebase公式説明](https://firebase.google.com/docs/projects/api-keys)のとおり、アクセス権はAuthenticationとSecurity Rulesで保護します。サービスアカウントJSON、秘密鍵、管理SDK、アクセストークン、実利用者のログイン情報はリポジトリ・配信用ファイルに含めません。バックエンド管理資格情報やGitHub Secretsを追加せずに配信できます。
+Firebase Web設定の `apiKey` / `projectId` / `appId` は公開用の識別子です。[Firebase公式説明](https://firebase.google.com/docs/projects/api-keys)のとおり、アクセス権はAuthenticationとSecurity Rulesで保護します。サービスアカウントJSON、秘密鍵、アクセストークン、実利用者のログイン情報はリポジトリ・配信用ファイルに含めません。管理SDKはブラウザー配信に含めません。バックエンド管理資格情報やGitHub Secretsを追加せずに配信できます。
+
+認証情報の正解値・照合用ハッシュ・有効なID一覧はHTML、JavaScript、テスト、ビルド設定へ埋め込みません。IDは共通規則でFirebase内部の識別子へ変換し、入力されたパスワードは実行時にSHA-256の文字列へ変換してFirebaseへ送信します。4文字の入力にも対応するための形式変換であり、短いパスワードそのものの推測耐性を高めるものではありません。パスワード入力欄は送信後に空にします。
+
+サーバー側の「作成（登録）を許可する」はOFFです。登録ボタンを消すだけでなく、Firebaseの登録APIも `auth/admin-restricted-operation` で拒否することを確認しています。サーバーから `lotteryOperator:true` を付与されたユーザーだけをアプリとFirestore Rulesの両方で許可します。利用者はこのクレームを自分に付与できません。ログイン情報を変更するときは管理者がFirebase側で作業し、公開コードには追記しません。
 
 抽選乱数は従来どおりブラウザーの `crypto.getRandomValues` を使います。アカウント所有者を信頼する運用です。所有者による開発者ツール操作まで防ぐ第三者向けの公証抽選ではありません。
 
@@ -70,4 +74,6 @@ npx -y firebase-tools@latest deploy --only firestore:rules --dry-run --project o
 npx -y firebase-tools@latest deploy --only firestore --project otoshidama-2027-991b2
 ```
 
-認証設定の再適用は `npx -y firebase-tools@latest deploy --only auth --project otoshidama-2027-991b2` です。
+認証プロバイダ設定の再適用は `npx -y firebase-tools@latest deploy --only auth --project otoshidama-2027-991b2` です。新規登録禁止はFirebase ConsoleのAuthentication > 設定 > ユーザー アクションで維持してください。登録用のアカウントファイルは `.private/` に置く運用でGit対象外です。実アカウントのID・パスワード・照合値は記録やREADMEに記載しません。
+
+`firebase-admin` はエミュレーターに試験アカウントを作る開発用依存だけに使用します。`tests/accounts.mjs` は接続先がローカルのAuth Emulatorでない場合、直ちに停止します。本番アカウントは公式CLIで作成し、サービスアカウント鍵は使用しません。

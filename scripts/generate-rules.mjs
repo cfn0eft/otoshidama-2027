@@ -15,7 +15,7 @@ const rules = `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAuthenticated() { return request.auth != null; }
-    function isOwner(uid) { return isAuthenticated() && request.auth.uid == uid; }
+    function isOwner(uid) { return isAuthenticated() && request.auth.uid == uid && request.auth.token.get('lotteryOperator',false) == true; }
     function uidUnchanged() { return request.resource.data.ownerId == request.auth.uid; }
     function uidNotModified() { return request.resource.data.ownerId == resource.data.ownerId; }
     function amount(n) { return n is int && n >= 0 && n <= 1000000; }

@@ -200,16 +200,13 @@ cloud.observeAccount(user=>{
   },e=>{if(epoch===accountEpoch){serverReady=false;refreshConnection();fail(e);}});
 });
 $('login-form').onsubmit=async e=>{
-  e.preventDefault();const button=e.submitter;
-  $('login-error').textContent='';$('login-submit').disabled=true;$('register-submit').disabled=true;
+  e.preventDefault();
+  $('login-error').textContent='';$('login-submit').disabled=true;
   try{
-    const email=$('login-email').value.trim(),password=$('login-password').value;
-    await (button?.id==='register-submit'?cloud.register:cloud.login)(email,password);
+    const id=$('login-id').value.trim(),password=$('login-password').value;
+    await cloud.login(id,password);
   }catch(e){$('login-error').textContent=cloud.messageFor(e);}
-  finally{$('login-submit').disabled=false;$('register-submit').disabled=false;}
-};
-$('password-reset').onclick=async()=>{
-  try{await cloud.resetPassword($('login-email').value.trim());$('login-error').textContent='パスワード再設定メールを確認してください。';}catch(e){$('login-error').textContent=cloud.messageFor(e);}
+  finally{$('login-password').value='';$('login-submit').disabled=false;}
 };
 $('sign-out').onclick=async()=>{if(operationBusy||spinning)return;try{await cloud.logout();}catch(e){fail(e);}};
 $('reload-cloud').onclick=()=>{if(!operationBusy&&!spinning)location.reload();};

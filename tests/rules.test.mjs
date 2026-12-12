@@ -9,13 +9,16 @@ setLogLevel('silent');
 let env;
 before(async()=>{env=await initializeTestEnvironment({projectId:'demo-otoshidama',firestore:{host:'127.0.0.1',port:8080,rules:await readFile('firestore.rules','utf8')}});});
 after(async()=>{await env?.cleanup();});
-const reference=(uid,as=uid)=>doc((as?env.authenticatedContext(as):env.unauthenticatedContext()).firestore(),'users',uid,'state','current');
+const operatorContext=uid=>env.authenticatedContext(uid,{lotteryOperator:true});
+const reference=(uid,as=uid)=>doc((as?operatorContext(as):env.unauthenticatedContext()).firestore(),'users',uid,'state','current');
 function state(uid,n=2){return {schemaVersion:1,ownerId:uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),revision:0,roundId:crypto.randomUUID(),people:Array.from({length:n},(_,i)=>({name:'参加者'+i,base:1000})),prizes:[{label:'小吉',bonus:0,slots:n},{label:'中吉',bonus:1000,slots:0},{label:'大吉',bonus:2000,slots:0}],mode:'remove',results:{},paid:{},action:'import',person:-1,counts:[0,0,0],phase:'migrating',importId:'a'.repeat(64),importCount:0};}
-async function create(uid,s){const db=env.authenticatedContext(uid).firestore(),batch=writeBatch(db);batch.set(doc(db,'users',uid,'state','current'),s);for(let group=0;group<6;group++)batch.set(doc(db,'users',uid,'validation',s.roundId,'groups',String(group)),{updatedAt:serverTimestamp()});return batch.commit();}
+async function create(uid,s){const db=operatorContext(uid).firestore(),batch=writeBatch(db);batch.set(doc(db,'users',uid,'state','current'),s);for(let group=0;group<6;group++)batch.set(doc(db,'users',uid,'validation',s.roundId,'groups',String(group)),{updatedAt:serverTimestamp()});return batch.commit();}
 async function seed(uid,n=2){const s=state(uid,n);await assertSucceeds(create(uid,s));await assertSucceeds(updateDoc(reference(uid),{phase:'ready',action:'finishImport',revision:1,updatedAt:serverTimestamp()}));return (await getDoc(reference(uid))).data();}
 const stamp=(s,patch)=>({...patch,revision:s.revision+1,updatedAt:serverTimestamp()});
 test('owner access; reject public, second user, lists and orphan paths',async()=>{
   await seed('access');
+  await assertFails(getDoc(doc(env.authenticatedContext('access').firestore(),'users','access','state','current')));
+  await assertFails(setDoc(doc(env.authenticatedContext('unprivileged').firestore(),'users','unprivileged','state','current'),state('unprivileged')));
   await assertFails(getDoc(reference('access',null)));await assertFails(getDoc(reference('access','stranger')));
   await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(),'users')));
   await assertFails(getDocs(collection(env.authenticatedContext('access').firestore(),'users','access','state')));
@@ -60,7 +63,7 @@ test('30 people maximum valid migration retains 30 winners and payments',async()
   const read=(await getDoc(reference(uid))).data();assert.equal(Object.keys(read.results).length,30);
 });
 test('two independent clients competing for same person commit exactly once',async()=>{
-  const s=await seed('race'),db1=env.authenticatedContext('race').firestore(),db2=env.authenticatedContext('race').firestore();
+  const s=await seed('race'),db1=operatorContext('race').firestore(),db2=operatorContext('race').firestore();
   async function draw(db,person){for(let attempt=0;attempt<3;attempt++){try{return await runTransaction(db,async tx=>{const ref=doc(db,'users','race','state','current');const snap=await tx.get(ref),v=snap.data();const d=prepareDraw(v,person,s.roundId,()=>0);if(!d.existing)tx.update(ref,stamp(v,{results:{...v.results,[person]:{...d.result,time:serverTimestamp()}},counts:v.counts.map((n,i)=>n+(i===d.result.prize?1:0)),action:'draw',person}));return d;});}catch(e){if(e.code!=='permission-denied'||attempt===2)throw e;}}}
   const draws=await Promise.all([draw(db1,0),draw(db2,0)]);assert.equal(draws.filter(d=>!d.existing).length,1);
   const final=(await getDoc(reference('race'))).data();assert.equal(final.revision,2);assert.equal(Object.keys(final.results).length,1);
@@ -81,7 +84,7 @@ test('settings receipt must accompany same atomic update; 30-person settings are
   const uid='settings',s=await seed(uid),r=reference(uid),roundId=crypto.randomUUID();
   const patch=stamp(s,{people:state(uid,30).people,prizes:state(uid,30).prizes,roundId,action:'settings',person:-1});
   await assertFails(updateDoc(r,patch));
-  const db=env.authenticatedContext(uid).firestore(),batch=writeBatch(db);batch.update(doc(db,'users',uid,'state','current'),patch);
+  const db=operatorContext(uid).firestore(),batch=writeBatch(db);batch.update(doc(db,'users',uid,'state','current'),patch);
   for(let i=0;i<6;i++)batch.set(doc(db,'users',uid,'validation',roundId,'groups',String(i)),{updatedAt:serverTimestamp()});
   await assertSucceeds(batch.commit());
   await assertFails(setDoc(doc(db,'users',uid,'validation','forged-validation-identifier','groups','0'),{updatedAt:serverTimestamp()}));

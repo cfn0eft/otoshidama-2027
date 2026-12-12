@@ -16,12 +16,21 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(base,{waitUntil:'networkidle'});
   await page.locator('#login-submit').waitFor();
-  await page.locator('#login-email').fill(`nonexistent-${crypto.randomUUID()}@example.test`);
+  await page.locator('#login-id').fill(`nonexistent-${crypto.randomUUID()}`);
   await page.locator('#login-password').fill(crypto.randomUUID());
   await page.locator('#login-submit').click();
-  await page.waitForFunction(()=>document.querySelector('#login-error').textContent.includes('メールアドレスまたはパスワード'));
+  await page.waitForFunction(()=>document.querySelector('#login-error').textContent.includes('IDとパスワード'));
+  if(await page.locator('#register-submit,#password-reset,#login-email').count())throw Error('Legacy registration UI remains');
   if(errors.length)throw Error('Browser JavaScript errors: '+errors.join('; '));
-  await page.locator('#login-email').fill('');await page.locator('#login-password').fill('');
+  if(process.env.LOTTERY_LOGIN_ID&&process.env.LOTTERY_LOGIN_PASSWORD){
+    await page.locator('#login-id').fill(process.env.LOTTERY_LOGIN_ID);
+    await page.locator('#login-password').fill(process.env.LOTTERY_LOGIN_PASSWORD);
+    await page.locator('#login-submit').click();
+    await page.locator('#account-tools:not([hidden])').waitFor();
+    console.log('Configured account: authenticated successfully; no credentials logged');
+    await page.locator('#sign-out').click();await page.locator('#login').waitFor();
+  }
+  await page.locator('#login-id').fill('');await page.locator('#login-password').fill('');
   await mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/production-login.png',fullPage:true});
   console.log('Production Pages: login rendered, Firebase Auth rejected invalid credentials correctly, no JavaScript errors');
 }finally{await browser.close();}

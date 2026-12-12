@@ -3,19 +3,20 @@ import { initializeApp,deleteApp } from 'firebase/app';
 import { getAuth,connectAuthEmulator,signInWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore,connectFirestoreEmulator,doc,writeBatch,updateDoc,serverTimestamp,Timestamp } from 'firebase/firestore';
 import { createHash } from 'node:crypto';
+import { fixtureAccount } from './accounts.mjs';
+import { loginSecret } from '../src/login.js';
 const legacy=()=>({version:1,people:[{name:'テスト太郎',base:3000},{name:'テスト花子',base:2000},{name:'テスト次郎',base:1000}],prizes:[{label:'小吉',slots:1,bonus:0},{label:'中吉',slots:1,bonus:1000},{label:'大吉',slots:1,bonus:2000}],mode:'remove',results:[],paid:[],current:0});
-const credentials=()=>({email:`qa-${crypto.randomUUID()}@example.test`,password:crypto.randomUUID()});
 async function open(page,v){
   if(v!==undefined)await page.addInitScript(({v})=>localStorage.setItem('otoshidama-2027-state-v3',JSON.stringify(v)),{v});
   await page.goto('/?emulator=1');await expect(page.locator('#login')).toBeVisible();
 }
-async function auth(page,c,signup=false){
-  await page.locator('#login-email').fill(c.email);await page.locator('#login-password').fill(c.password);
-  await page.locator(signup?'#register-submit':'#login-submit').click();
+async function auth(page,c){
+  await page.locator('#login-id').fill(c.id);await page.locator('#login-password').fill(c.password);
+  await page.locator('#login-submit').click();
 }
 async function ready(page){await expect(page.locator('#spin')).toBeVisible();await expect(page.locator('#spin-button')).toBeEnabled();}
 async function first(page,v=legacy()){
-  const c=credentials();await open(page,v);await auth(page,c,true);
+  const c=await fixtureAccount();await open(page,v);await auth(page,c);
   await expect(page.locator('#initialize-cloud')).toBeEnabled();await page.locator('#initialize-cloud').click();await ready(page);return c;
 }
 async function payout(page){await page.locator('#admin-button').click();await page.locator('#pin-input').fill('2027');await page.locator('#unlock').click();await expect(page.locator('#payout')).toBeVisible();}
@@ -73,7 +74,7 @@ test('corrupt local data stops migration; existing cloud wins over old local dat
   const c=await first(page);const context=await browser.newContext({reducedMotion:'reduce'}),other=await context.newPage();
   const invalid=legacy();invalid.results=[{person:0,prize:0,bonus:999,time:0}];
   await open(other,invalid);await auth(other,c);await ready(other);await expect(other.locator('#draw-count')).toHaveText('0 / 3人 抽選済み');
-  await other.locator('#sign-out').click();await auth(other,credentials(),true);await expect(other.locator('#initialize-cloud')).toBeEnabled();await other.locator('#initialize-cloud').click();
+  await other.locator('#sign-out').click();await auth(other,await fixtureAccount());await expect(other.locator('#initialize-cloud')).toBeEnabled();await other.locator('#initialize-cloud').click();
   await expect(other.locator('#sync-status')).toContainText('抽選履歴が不正');await expect(other.locator('#migration')).toBeVisible();
   await context.close();
 });
@@ -84,11 +85,11 @@ test('mobile UI has no horizontal overflow and retains roulette rendering',async
 });
 test('interrupted migration resumes exact records and payments from original data',async({page})=>{
   const v=legacy();v.results=[{person:0,prize:0,bonus:0,time:Date.now()-90000},{person:1,prize:1,bonus:1000,time:Date.now()-60000}];v.paid=[0];
-  const c=credentials();await open(page,v);await auth(page,c,true);await expect(page.locator('#initialize-cloud')).toBeEnabled();
+  const c=await fixtureAccount();await open(page,v);await auth(page,c);await expect(page.locator('#initialize-cloud')).toBeEnabled();
   const app=initializeApp({projectId:'demo-otoshidama',apiKey:'demo-key',appId:'test'},crypto.randomUUID());
   try{
     const authClient=getAuth(app);connectAuthEmulator(authClient,'http://127.0.0.1:9099',{disableWarnings:true});
-    const user=(await signInWithEmailAndPassword(authClient,c.email,c.password)).user;
+    const user=(await signInWithEmailAndPassword(authClient,c.email,await loginSecret(c.password))).user;
     const db=getFirestore(app);connectFirestoreEmulator(db,'127.0.0.1',8080);
     const canonical={people:v.people,prizes:v.prizes.map(p=>({label:p.label,bonus:p.bonus,slots:p.slots})),mode:v.mode,results:v.results,paid:v.paid};
     const s={schemaVersion:1,ownerId:user.uid,revision:0,roundId:crypto.randomUUID(),createdAt:serverTimestamp(),updatedAt:serverTimestamp(),people:v.people,prizes:canonical.prizes,mode:v.mode,results:{},paid:{},counts:[0,0,0],action:'import',person:-1,phase:'migrating',importId:createHash('sha256').update(JSON.stringify(canonical)).digest('hex'),importCount:2};
@@ -105,4 +106,17 @@ test('reload during animation retains server-committed winner',async({page})=>{
   await page.locator('#spin-button').click();await expect(page.locator('#spin-button')).toHaveText('福を呼び込んでいます…');
   await page.reload();await ready(page);await expect(page.locator('#draw-count')).toHaveText('1 / 3人 抽選済み');
   await page.locator('#open-history').click();await expect(page.locator('.history-entry')).toHaveCount(1);await expect(page.locator('#history-list')).toContainText('テスト太郎');
+});
+test('login is ID only, no signup/reset controls, incorrect secret rejected',async({page})=>{
+  const c=await fixtureAccount();await open(page);
+  await expect(page.locator('#login-email,#register-submit,#password-reset')).toHaveCount(0);
+  await expect(page.locator('#login-id')).toHaveValue('');await expect(page.locator('#login-password')).toHaveValue('');
+  await auth(page,{...c,password:'wrong-secret'});await expect(page.locator('#login-error')).toContainText('IDとパスワード');
+  await expect(page.locator('#login-password')).toHaveValue('');
+  await auth(page,c);await expect(page.locator('#migration')).toBeVisible();await expect(page.locator('#initialize-cloud')).toBeEnabled();
+});
+test('an authenticated account without a server-granted operator claim cannot enter',async({page})=>{
+  const c=await fixtureAccount(false);await open(page);await auth(page,c);
+  await expect(page.locator('#login-error')).toContainText('IDとパスワード');await expect(page.locator('#login')).toBeVisible();
+  await expect(page.locator('#account-tools')).toBeHidden();
 });

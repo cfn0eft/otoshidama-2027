@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/model.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/login.test.mjs",
     "test:rules": "node --test tests/rules.test.mjs",
     "test:browser": "playwright test",
     "test:integration": "npx -y firebase-tools@latest emulators:exec --project demo-otoshidama --only auth,firestore \"npm run test:rules && npm run test:browser\""
@@ -16,6 +16,7 @@
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
     "@playwright/test": "1.66.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "firebase-admin": "14.6.0"
   }
 }
