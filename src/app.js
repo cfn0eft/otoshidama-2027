@@ -1,5 +1,5 @@
 import * as cloud from './cloud.js';
-import { STORAGE_KEY, validateLegacy } from './model.js';
+import { STORAGE_KEY, validateLegacy, shuffleSlots, layoutForResult } from './model.js';
 'use strict';
 const names=['はると','あおい','ゆう','りん','そうた','めい'];
 let people=names.map((name,i)=>({name,base:[3000,3000,2000,2000,1000,1000][i]}));
@@ -62,13 +62,12 @@ const pending=()=>people.map((_,i)=>i).filter(i=>!drawn(i));
 function updatePicker(){const select=$('player-select');const available=pending();if(!available.includes(current))current=available[0]??0;select.replaceChildren();for(const [i,person] of people.entries()){const option=document.createElement('option');option.value=String(i);option.textContent=(i+1)+'. '+(person.name||'未入力')+(drawn(i)?'（抽選済み）':'');option.disabled=drawn(i);select.append(option);}select.value=available.length?String(current):'';select.disabled=spinning||!available.length;$('draw-count').textContent=results.length+' / '+people.length+'人 抽選済み';}
 function renderHistory(){const list=$('history-list');list.replaceChildren();$('history-summary').textContent=results.length+' / '+people.length+'人 抽選済み';if(!results.length){list.textContent='まだ抽選履歴はありません。';return;}results.forEach((r,i)=>{const item=document.createElement('article');item.className='history-entry';const title=document.createElement('strong');title.textContent=(i+1)+'回目 · '+people[r.person].name+'さん';const detail=document.createElement('div');detail.textContent=prizes[r.prize].label+' ／ 追加 '+yen(r.bonus)+' ／ 合計 '+yen(people[r.person].base+r.bonus);const time=document.createElement('small');time.textContent=new Date(r.time).toLocaleString('ja-JP');item.append(title,detail,time);list.append(item);});}
 function openHistory(){if(spinning)return;historyBack=view;show('history');}
-function show(name){if(name==='spin'&&!pending().length)name='finish';if(name==='setup'&&view!=='setup')setupRevision=cloudState?.revision;view=name;document.querySelectorAll('.screen').forEach(el=>el.hidden=el.id!==name);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)));if(name==='spin'){updatePicker();wheelItems=remaining();$('player-name').textContent=(people[current]?.name||'参加者')+'さんの番';$('player-index').textContent=String(results.length+1).padStart(2,'0')+' / '+String(people.length).padStart(2,'0');$('spin-button').disabled=storageBlocked||operationBusy||spinning||!wheelItems.length||typeof p5==='undefined';}if(name==='history')renderHistory();if(name==='payout')renderPayout();if(name==='finish')$('finish-copy').textContent=results.length+'人の抽選が終わりました';if(name==='setup')renderSettings();window.scrollTo(0,0);}
+function show(name){if(name==='spin'&&!pending().length)name='finish';if(name==='setup'&&view!=='setup')setupRevision=cloudState?.revision;view=name;document.querySelectorAll('.screen').forEach(el=>el.hidden=el.id!==name);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)));if(name==='spin'){updatePicker();wheelItems=shuffleSlots(remaining());$('player-name').textContent=(people[current]?.name||'参加者')+'さんの番';$('player-index').textContent=String(results.length+1).padStart(2,'0')+' / '+String(people.length).padStart(2,'0');$('spin-button').disabled=storageBlocked||operationBusy||spinning||!wheelItems.length||typeof p5==='undefined';}if(name==='history')renderHistory();if(name==='payout')renderPayout();if(name==='finish')$('finish-copy').textContent=results.length+'人の抽選が終わりました';if(name==='setup')renderSettings();window.scrollTo(0,0);}
 function celebrate(){particles=[];celebration=performance.now();if(reduced)return;for(let i=0;i<130;i++)particles.push({x:Math.random()*430,y:-Math.random()*600,vx:(Math.random()-.5)*2,vy:2+Math.random()*3,rot:Math.random()*6,size:3+Math.random()*5,color:['#f7d98e','#fff0c6','#ce4850'][i%3]});}
 function displayResult(prizeIndex){$('winner-name').textContent=people[current].name+'さんの抽選結果';$('result-label').textContent=prizes[prizeIndex].label;$('result-copy').textContent=['小さな幸せが、たくさん届く一年に。','うれしいことが、重なる一年に。','大きな福を、おめでとう。'][prizeIndex];$('next-label').textContent=pending().length?'残り '+pending().length+'人':'全員の抽選が終わりました';$('next-button').textContent=pending().length?'次の参加者を選ぶ':'抽選を終える';show('result');celebrate();}
-function randomIndex(length){const bytes=new Uint32Array(1);const max=Math.floor(4294967296/length)*length;do{crypto.getRandomValues(bytes);}while(bytes[0]>=max);return bytes[0]%length;}
 async function startSpin(){
   if(storageBlocked||operationBusy||spinning||drawn(current)||!wheelItems.length)return;
-  const person=current, roundId=cloudState.roundId;
+  const person=current, roundId=cloudState.roundId, displayedSlots=[...wheelItems];
   try{
     await operation(async()=>{
       connectionStatus('抽選結果を確定しています…');
@@ -77,7 +76,8 @@ async function startSpin(){
       const v=cloud.toLegacy(d.state,person);people=v.people;prizes=v.prizes;mode=v.mode;results=v.results;paid=new Set(v.paid);current=person;
       if(!d.existing)results.push({...d.result,time:Date.now()});
       if(d.existing){displayResult(d.result.prize);connectionStatus('抽選済みです。確定済みの結果を表示しました。');return;}
-      wheelItems=d.slots;selected=d.selected;fromAngle=angle;
+      const layout=layoutForResult(displayedSlots,d.slots,d.result.prize);
+      wheelItems=layout.slots;selected=layout.selected;fromAngle=angle;
       const target=-Math.PI/2-(selected+.5)*Math.PI*2/wheelItems.length;
       toAngle=angle+Math.PI*2*7+((target-angle)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);
       spinStart=performance.now();spinning=true;

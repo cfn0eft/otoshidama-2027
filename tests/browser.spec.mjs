@@ -159,3 +159,22 @@ test('sync and account actions are available only inside management',async({page
   await ready(page);await expect(page.locator('#account-tools')).toBeHidden();
   await page.locator('#admin-button').click();await page.locator('#back').click();await ready(page);
 });
+test('shuffled wheel keeps weighted counts and its pointer matches the saved result',async({page})=>{
+  const v=legacy();v.prizes[0].slots=7;v.prizes[1].slots=2;v.prizes[2].slots=1;
+  await first(page,v);
+  const colors=['240,223,176','156,34,48','216,164,76'];
+  await expect.poll(()=>page.locator('#wheel canvas').evaluate((canvas,colors)=>{
+    const ctx=canvas.getContext('2d'),counts=[0,0,0],r=canvas.width*.44*.4;
+    for(let i=0;i<10;i++){
+      const a=(i+.5)*2*Math.PI/10,pixel=ctx.getImageData(canvas.width/2+Math.cos(a)*r,canvas.height/2+Math.sin(a)*r,1,1).data;
+      const kind=colors.indexOf(Array.from(pixel).slice(0,3).join(','));if(kind>=0)counts[kind]++;
+    }
+    return counts;
+  },colors)).toEqual([7,2,1]);
+  await page.screenshot({path:'test-results/shuffled-wheel.png',fullPage:true});
+  await page.locator('#spin-button').click();await expect(page.locator('#result')).toBeVisible();
+  const label=await page.locator('#result-label').textContent();
+  const pointer=await page.locator('#wheel canvas').evaluate(canvas=>Array.from(canvas.getContext('2d').getImageData(canvas.width/2,canvas.height/2-canvas.width*.44*.4,1,1).data).slice(0,3).join(','));
+  expect(pointer).toBe(colors[v.prizes.findIndex(p=>p.label===label)]);
+  await payout(page);await expect(page.locator('.ticket-top span')).toHaveText(label);
+});

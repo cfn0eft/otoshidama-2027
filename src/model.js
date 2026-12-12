@@ -26,6 +26,25 @@ export function randomIndex(length) {
   do { crypto.getRandomValues(bytes); } while (bytes[0] >= max);
   return bytes[0] % length;
 }
+export function shuffleSlots(slots, choose = randomIndex) {
+  const order=[...slots];
+  for(let i=order.length-1;i>0;i--){
+    const j=choose(i+1);
+    if(!Number.isInteger(j)||j<0||j>i)throw Error('ルーレットの並びを準備できませんでした。');
+    [order[i],order[j]]=[order[j],order[i]];
+  }
+  return order;
+}
+export function layoutForResult(displayedSlots, actualSlots, prize, choose = randomIndex) {
+  if(!actualSlots.includes(prize))throw Error('抽選結果とルーレットのマスが一致しません。');
+  const signature=slots=>[...slots].sort((a,b)=>a-b).join(',');
+  // A competing device may have consumed a slot after this wheel was displayed.
+  const slots=signature(displayedSlots)===signature(actualSlots)?[...displayedSlots]:shuffleSlots(actualSlots,choose);
+  const matches=slots.flatMap((value,index)=>value===prize?[index]:[]);
+  const position=choose(matches.length);
+  if(!Number.isInteger(position)||position<0||position>=matches.length)throw Error('停止するマスを確認できませんでした。');
+  return {slots,selected:matches[position]};
+}
 export function prepareDraw(state, person, roundId, choose = randomIndex) {
   if (state.roundId !== roundId) throw Error('別の端末で抽選会が変更されました。再確認してください。');
   if (!Number.isInteger(person) || !state.people[person]) throw Error('参加者を確認してください。');
